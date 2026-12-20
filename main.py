@@ -1,38 +1,103 @@
 
-"""Marathi AI YouTube Automation - starter"""
-
 import os
+import json
+import urllib.request
+import urllib.error
 from datetime import datetime, timezone
 
-def main():
-    print("=" * 45)
-    print("MARATHI AI YOUTUBE AUTOMATION")
-    print("=" * 45)
+API_KEY = os.getenv("GEMINI_API_KEY")
+MODEL = "gemini-2.5-flash"
 
-    print("Status: Automation project started")
-    print("Time:", datetime.now(timezone.utc).isoformat())
 
-    required_secrets = [
-        "GEMINI_API_KEY",
-        "YOUTUBE_CLIENT_ID",
-        "YOUTUBE_CLIENT_SECRET",
-        "YOUTUBE_REFRESH_TOKEN",
-    ]
+def generate_script():
+    if not API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is missing in GitHub Secrets.")
 
-    missing = [
-        key for key in required_secrets
-        if not os.getenv(key)
-    ]
+    today = datetime.now(timezone.utc).strftime("%d-%m-%Y")
 
-    if missing:
-        print("\nSetup required:")
-        for key in missing:
-            print("-", key, "is not configured yet")
-        print("\nNo video has been uploaded.")
-        return
+    prompt = f"""
+You are an expert Marathi educational YouTube Shorts scriptwriter.
 
-    print("\nAll required credentials are configured.")
-    print("Next step: connect script, voice and video generation.")
+Today's date: {today}
+
+Select one interesting educational topic from:
+History, Geography, Science or General Knowledge.
+
+Create a unique Marathi YouTube Shorts script.
+
+Requirements:
+- Duration: 45 to 60 seconds.
+- Language: Simple, clear Marathi.
+- Start with an attractive hook.
+- Include accurate, verifiable facts.
+- Avoid unsupported claims and fake information.
+- End with an engaging question.
+- Include visual suggestions for each scene.
+
+Return in Marathi using this format:
+
+विषय:
+आकर्षक शीर्षक:
+व्हॉइसओव्हर स्क्रिप्ट:
+दृश्य सूचना:
+स्क्रीनवरील मजकूर:
+तथ्य पडताळणीसाठी संदर्भ:
+"""
+
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/"
+        f"models/{MODEL}:generateContent?key={API_KEY}"
+    )
+
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt}
+                ]
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.7,
+            "maxOutputTokens": 1800
+        }
+    }
+
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST"
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            result = json.loads(response.read().decode("utf-8"))
+
+        script = result["candidates"][0]["content"]["parts"][0]["text"]
+
+        os.makedirs("output", exist_ok=True)
+
+        filename = datetime.now(timezone.utc).strftime(
+            "output/script_%Y%m%d_%H%M%S.md"
+        )
+
+        with open(filename, "w", encoding="utf-8") as file:
+            file.write(script)
+
+        print("SUCCESS: Marathi script generated!")
+        print(script)
+        print("Saved:", filename)
+
+    except urllib.error.HTTPError as error:
+        print("Gemini API Error:", error.code)
+        print(error.read().decode("utf-8"))
+        raise
+
+    except Exception as error:
+        print("Automation Error:", str(error))
+        raise
+
 
 if __name__ == "__main__":
-    main()
+    generate_script()
